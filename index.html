@@ -1,0 +1,37 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luxury Road Racer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#fff;font-family:Arial;display:flex;justify-content:center;min-height:100vh;align-items:center}
+#wrap{width:min(94vw,430px);position:relative}canvas{width:100%;display:block;border:2px solid #555;border-radius:14px;touch-action:none}
+.panel{position:absolute;inset:0;background:rgba(7,9,13,.95);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+.panel h1{margin:0 0 8px}.panel p{opacity:.75}.diff{width:80%;display:grid;gap:12px}
+button{border:0;border-radius:12px;padding:14px;font-size:18px;font-weight:bold;color:#fff}.easy{background:#238636}.medium{background:#b7791f}.hard{background:#c53030}
+#controls{display:none;gap:14px;justify-content:center;margin-top:9px}.control{width:120px;height:54px;background:#30343b;font-size:26px}
+#over{display:none}.restart{background:#1976d2;margin-top:14px;width:170px}
+</style></head><body><div id="wrap">
+<canvas id="g" width="420" height="700"></canvas>
+<div id="menu" class="panel"><h1>🏁 LUXURY ROAD RACER</h1><p>Choose difficulty</p><div class="diff">
+<button class="easy" onclick="start('easy')">🟢 EASY</button>
+<button class="medium" onclick="start('medium')">🟡 MEDIUM</button>
+<button class="hard" onclick="start('hard')">🔴 HARD</button></div></div>
+<div id="over" class="panel"><h1>💥 CRASH!</h1><p id="result"></p><button class="restart" onclick="location.reload()">PLAY AGAIN</button></div>
+<div id="controls"><button class="control" ontouchstart="move(-1)" onclick="move(-1)">⬅️</button><button class="control" ontouchstart="move(1)" onclick="move(1)">➡️</button></div>
+</div>
+<script>
+const c=document.getElementById('g'),x=c.getContext('2d'),W=420,H=700,R={x:62,w:296},L=296/3;
+let p,E,S,V,O,T,G,last,mode;
+const M={easy:{v:245,s:.95,a:2.5},medium:{v:305,s:.72,a:4},hard:{v:370,s:.52,a:6}};
+function lx(l,w=48){return R.x+L*l+L/2-w/2}
+function start(m){mode=m;let q=M[m];p={lane:1,x:lx(1),y:H-128,w:48,h:84};E=[];S=0;V=q.v;O=0;T=.5;G=1;last=performance.now();menu.style.display='none';controls.style.display='flex';requestAnimationFrame(loop)}
+function move(d){if(!G)return;p.lane=Math.max(0,Math.min(2,p.lane+d));p.x=lx(p.lane)}
+function spawn(){let l=Math.floor(Math.random()*3),co=['#d83a3a','#f1c40f','#2ecc71','#9b59b6','#f39c12','#eee'][Math.floor(Math.random()*6)];E.push({lane:l,x:lx(l),y:-100,w:48,h:84,color:co})}
+function hit(a,b){return a.x+6<b.x+b.w-6&&a.x+a.w-6>b.x+6&&a.y+8<b.y+b.h-8&&a.y+a.h-8>b.y+8}
+function road(){x.fillStyle='#4b9b45';x.fillRect(0,0,W,H);x.fillStyle='#303238';x.fillRect(R.x,0,R.w,H);x.fillStyle='#eee';x.fillRect(R.x+5,0,5,H);x.fillRect(R.x+R.w-10,0,5,H);let cy=96,o=O%cy;x.fillStyle='#fff';for(let l=1;l<3;l++){let z=R.x+L*l-3;for(let y=-cy+o;y<H;y+=cy)x.fillRect(z,y,6,58)}}
+function car(a,col,me){x.save();x.translate(a.x,a.y);x.fillStyle='rgba(0,0,0,.3)';x.fillRect(4,a.h-1,a.w-2,7);x.fillStyle='#111';[-3,a.w-4].forEach(z=>{x.fillRect(z,22,7,20);x.fillRect(z,a.h-42,7,20)});x.fillStyle=col;x.beginPath();x.roundRect(3,8,a.w-6,a.h-14,9);x.fill();x.fillStyle=me?'#b8c8d8':'#aeb7bf';x.beginPath();x.roundRect(10,22,a.w-20,32,7);x.fill();x.fillStyle='#15212b';x.fillRect(13,25,a.w-26,12);x.fillRect(13,40,a.w-26,9);x.fillStyle='#fff7c2';x.fillRect(7,11,9,7);x.fillRect(a.w-16,11,9,7);x.fillStyle='#ff453a';x.fillRect(7,a.h-18,9,7);x.fillRect(a.w-16,a.h-18,9,7);x.restore()}
+function hud(){x.fillStyle='rgba(0,0,0,.58)';x.fillRect(11,11,190,67);x.fillStyle='#fff';x.font='bold 19px Arial';x.fillText('Score: '+Math.floor(S),22,37);x.font='14px Arial';x.fillText(mode.toUpperCase()+' • Speed '+Math.floor(V),22,60)}
+function update(dt){let q=M[mode];O+=V*dt;V+=q.a*dt;S+=V*dt*.045;T-=dt;if(T<=0){spawn();T=q.s*(.88+Math.random()*.24)}E.forEach(e=>e.y+=V*dt);E=E.filter(e=>e.y<H+130);for(let e of E)if(hit(p,e)){G=0;result.textContent='Score: '+Math.floor(S)+' • '+mode.toUpperCase();over.style.display='flex';controls.style.display='none';return}}
+function draw(){road();E.forEach(e=>car(e,e.color,0));car(p,'#1e73be',1);hud()}
+function loop(t){if(!G)return;let dt=Math.min((t-last)/1000,.035);last=t;update(dt);draw();if(G)requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')move(-1);if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')move(1)})
+</script></body></html>
