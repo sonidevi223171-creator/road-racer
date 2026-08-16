@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Luxury Road Racer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0d10;color:#fff;font-family:Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;align-items:center;overflow:hidden}
+#wrap{width:min(94vw,430px);position:relative}
+canvas{display:block;width:100%;height:auto;border:2px solid #555;border-radius:14px;background:#222;touch-action:none}
+.panel{position:absolute;inset:0;background:linear-gradient(rgba(5,7,10,.94),rgba(12,15,20,.96));border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:25px;text-align:center}
+.panel h1{font-size:31px;margin:0 0 6px}
+.panel p{opacity:.75;margin:0 0 22px}
+.diff{display:flex;flex-direction:column;gap:12px;width:80%}
+.diff button,.restart{border:0;border-radius:12px;padding:14px;font-size:19px;font-weight:bold;color:#fff;cursor:pointer}
+.easy{background:#238636}.medium{background:#b7791f}.hard{background:#c53030}
+#controls{display:none;gap:14px;justify-content:center;margin-top:9px}
+.control{width:120px;height:54px;border:0;border-radius:14px;background:#30343b;color:#fff;font-size:26px;font-weight:bold;touch-action:manipulation}
+.control:active{transform:scale(.96);background:#555}
+#gameover{display:none}
+.restart{background:#1976d2;margin-top:14px;width:170px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game" width="420" height="700"></canvas>
+
+<div id="menu" class="panel">
+  <h1>🏁 LUXURY ROAD RACER</h1>
+  <p>Choose your difficulty</p>
+  <div class="diff">
+    <button class="diffbtn easy" data-mode="easy">🟢 EASY</button>
+    <button class="diffbtn medium" data-mode="medium">🟡 MEDIUM</button>
+    <button class="diffbtn hard" data-mode="hard">🔴 HARD</button>
+  </div>
+</div>
+
+<div id="gameover" class="panel">
+  <h1>💥 CRASH!</h1>
+  <p id="result"></p>
+  <button class="restart">PLAY AGAIN</button>
+</div>
+
+<div id="controls">
+  <button class="control" id="left">⬅️</button>
+  <button class="control" id="right">➡️</button>
+</div>
+</div>
+
+<script>
+const c=document.getElementById("game"),ctx=c.getContext("2d");
+const W=420,H=700,road={x:62,w:296},laneW=296/3;
+let player,enemies,score,speed,offset,spawn,over,last,mode,settings;
+
+const modes={
+ easy:{speed:245,spawn:.95,acc:2.5},
+ medium:{speed:305,spawn:.72,acc:4.0},
+ hard:{speed:370,spawn:.52,acc:6.0}
+};
+
+function laneX(l,w=48){return road.x+laneW*l+laneW/2-w/2}
+
+function start(m){
+ mode=m;settings=modes[m];
+ player={lane:1,x:laneX(1),y:H-128,w:48,h:84};
+ enemies=[];score=0;speed=settings.speed;offset=0;spawn=.5;over=false;
+ document.getElementById("menu").style.display="none";
+ document.getElementById("gameover").style.display="none";
+ document.getElementById("controls").style.display="flex";
+ last=performance.now();requestAnimationFrame(loop);
+}
+
+function move(d){
+ if(over)return;
+ player.lane=Math.max(0,Math.min(2,player.lane+d));
+ player.x=laneX(player.lane,player.w);
+}
+
+function spawnEnemy(){
+ let lane=Math.floor(Math.random()*3);
+ // Avoid immediate impossible double-spawn in same lane
+ if(enemies.some(e=>e.lane===lane && e.y<170)) lane=(lane+1)%3;
+ const cols=["#d83a3a","#f1c40f","#2ecc71","#9b59b6","#f39c12","#ecf0f1"];
+ enemies.push({lane,x:laneX(lane),y:-100,w:48,h:84,color:cols[Math.floor(Math.random()*cols.length)]});
+}
+
+function hit(a,b){return a.x+6<b.x+b.w-6&&a.x+a.w-6>b.x+6&&a.y+8<b.y+b.h-8&&a.y+a.h-8>b.y+8}
+
+function drawRoad(){
+ ctx.fillStyle="#2f7d32";ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#5fae43";ctx.fillRect(0,0,road.x,H);ctx.fillRect(road.x+road.w,0,W-road.x-road.w,H);
+ ctx.fillStyle="#303238";ctx.fillRect(road.x,0,road.w,H);
+
+ ctx.fillStyle="#f2f2f2";ctx.fillRect(road.x+5,0,5,H);ctx.fillRect(road.x+road.w-10,0,5,H);
+
+ let dash=58,gap=38,cy=dash+gap,off=offset%cy;
+ ctx.fillStyle="#fff";
+ for(let l=1;l<3;l++){let x=road.x+laneW*l-3;for(let y=-cy+off;y<H;y+=cy)ctx.fillRect(x,y,6,dash)}
+ let pc=94,po=offset%pc;
+ ctx.fillStyle="#eee";
+ for(let y=-pc+po;y<H;y+=pc){ctx.fillRect(road.x-20,y,8,29);ctx.fillRect(road.x+road.w+12,y,8,29)}
+}
+
+function car(x,y,w,h,color,playerCar=false){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle="rgba(0,0,0,.35)";ctx.fillRect(4,h-1,w-2,7);
+
+ // wheels
+ ctx.fillStyle="#101010";
+ [[-4,22],[w-3,22],[-4,h-42],[w-3,h-42]].forEach(p=>ctx.fillRect(p[0],p[1],7,20));
+
+ // body silhouette
+ ctx.fillStyle=color;ctx.beginPath();
+ ctx.roundRect(3,8,w-6,h-14,9);ctx.fill();
+
+ // hood and roof
+ ctx.fillStyle=playerCar?"#b8c8d8":"#aeb7bf";
+ ctx.beginPath();ctx.roundRect(10,22,w-20,32,7);ctx.fill();
+
+ // windows
+ ctx.fillStyle="#15212b";
+ ctx.beginPath();ctx.roundRect(13,25,w-26,12,4);ctx.fill();
+ ctx.beginPath();ctx.roundRect(13,40,w-26,9,3);ctx.fill();
+
+ // headlights / tail lights
+ ctx.fillStyle="#fff7c2";ctx.fillRect(7,11,9,7);ctx.fillRect(w-16,11,9,7);
+ ctx.fillStyle="#ff453a";ctx.fillRect(7,h-18,9,7);ctx.fillRect(w-16,h-18,9,7);
+
+ // grille
+ ctx.fillStyle="#101318";ctx.fillRect(w/2-9,h-12,18,5);
+ if(playerCar){
+   // Original double-ring inspired grille, no brand logo
+   ctx.strokeStyle="#9aa7b4";ctx.lineWidth=2;
+   ctx.beginPath();ctx.arc(w/2-5,h-9,4,0,Math.PI*2);ctx.stroke();
+   ctx.beginPath();ctx.arc(w/2+5,h-9,4,0,Math.PI*2);ctx.stroke();
+ }
+ ctx.restore();
+}
+
+function hud(){
+ ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(11,11,185,67);
+ ctx.fillStyle="#fff";ctx.font="bold 19px Arial";ctx.fillText("Score: "+Math.floor(score),22,37);
+ ctx.font="14px Arial";ctx.fillText(mode.toUpperCase()+" • Speed "+Math.floor(speed),22,60);
+}
+
+function update(dt){
+ offset+=speed*dt;
+ speed+=settings.acc*dt;
+ score+=speed*dt*.045;
+ spawn-=dt;
+ if(spawn<=0){spawnEnemy();spawn=settings.spawn*(.88+Math.random()*.24)}
+ for(const e of enemies)e.y+=speed*dt;
+ enemies=enemies.filter(e=>e.y<H+130);
+ for(const e of enemies)if(hit(player,e)){end();return}
+}
+
+function draw(){
+ drawRoad();
+ enemies.forEach(e=>car(e.x,e.y,e.w,e.h,e.color,false));
+ car(player.x,player.y,player.w,player.h,"#1e73be",true);
+ hud();
+}
+
+function loop(t){
+ if(over)return;
+ let dt=Math.min((t-last)/1000,.035);last=t;
+ update(dt);draw();
+ if(!over)requestAnimationFrame(loop);
+}
+
+function end(){
+ over=true;
+ document.getElementById("result").textContent=
+ "Score: "+Math.floor(score)+" • Difficulty: "+mode.toUpperCase();
+ document.getElementById("gameover").style.display="flex";
+}
+
+document.querySelectorAll(".diffbtn").forEach(b=>b.addEventListener("click",()=>start(b.dataset.mode)));
+document.querySelector(".restart").addEventListener("click",()=> {
+ document.getElementById("gameover").style.display="none";
+ document.getElementById("menu").style.display="flex";
+ document.getElementById("controls").style.display="none";
+});
+document.getElementById("left").addEventListener("pointerdown",()=>move(-1));
+document.getElementById("right").addEventListener("pointerdown",()=>move(1));
+window.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")move(-1);
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")move(1);
+});
+</script>
+</body>
+</html>
